@@ -11,6 +11,7 @@ const fire = () => { const l = list(); P.forEach(f => f({ peers: l, joined: [], 
 const flush = () => { sendT = null; if (up) ws.send(JSON.stringify({ k: 'state', s: state })); };
 function open() {
   if (ws && ws.readyState < 2) return; const w = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + `/live?id=${me}&key=${key}`);
+  w.addEventListener('message', e => { if (w === ws && e.data === '{"k":"ping"}') w.send('{"k":"pong"}'); }); // heartbeat
   w.onmessage = e => { if (w !== ws) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.k === 'hi') { tries = 0; tell(true); if (Object.keys(state).length) flush(); } if (m.k === 'peers') { peers = m.peers; fire(); } if (m.k === 'msg') (E.get(m.topic) || []).forEach(f => f({ topic: m.topic, data: m.data, peer: m.peer, sameTab: m.peer === me, isMe: m.peer === me, kind: 'viewer', guest: false })); if (m.k === 'full') window.dispatchEvent(new Event('pdc-full')); };
   w.onclose = () => { if (w !== ws) return; tell(false); if (used()) setTimeout(open, Math.min(8000, 400 * 2 ** tries++)); };
 }
