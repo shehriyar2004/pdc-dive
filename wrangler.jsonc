@@ -1,0 +1,9 @@
+{
+  "name": "pdc-dive",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "node build.js" },
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "DIVE", "class_name": "Dive" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dive"] }]
+}
