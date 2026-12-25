@@ -24,3 +24,4 @@
 .fl{position:absolute;z-index:4;transform:translate(-50%,-50%);background:#fff;color:var(--ink0);padding:5px 12px;font:400 22px/1.1 var(--pix);white-space:nowrap;pointer-events:none;animation:fl 1.7s steps(20) forwards}.fl b{font-weight:400;font-size:26px;margin:0 6px 0 0}.fl.pt{background:var(--tc)}.fl.pt b{margin:0 0 0 8px}@keyframes fl{0%{transform:translate(-50%,-50%) scale(.4)}12%{transform:translate(-50%,-90%) scale(1.15)}22%{transform:translate(-50%,-100%) scale(1)}100%{transform:translate(-50%,-230%);opacity:0}}
 .used span{animation:word .25s steps(5)}
 @media(prefers-reduced-motion:reduce){#surface article.wait{transform:none;opacity:1}.fl{top:50%}.shout{display:none}}
+.ring{margin-top:22px}
