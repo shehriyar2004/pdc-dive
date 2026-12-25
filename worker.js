@@ -20,7 +20,7 @@ export class Dive extends DurableObject {
   day(n) { let d = this.days.get(n); if (!d) { d = new Map(); for (const r of this.sql.exec('SELECT * FROM scores WHERE n = ?', n)) d.set(r.uid, { ...r, k: JSON.parse(r.k) }); if (this.days.size > 8) this.days.clear(); this.days.set(n, d); } return d; }
   dayInfo(n, uid) {
     const all = [...this.day(n).values()].sort((a, b) => b.s - a.s || a.at - b.at), hist = Array(10).fill(0); all.forEach(r => hist[Math.min(9, Math.floor(r.s / 70))]++);
-    const mine = all.findIndex(r => r.uid === uid), out = { n, players: all.length, hist, rank: mine + 1, top: all.slice(0, 20).map(r => ({ name: r.name, s: r.s, me: r.uid === uid })) };
+    const mine = all.findIndex(r => r.uid === uid), out = { n, players: all.length, hist, rank: mine + 1, avg: all.length ? all.reduce((s, r) => s + r.s, 0) / all.length : 0, top: all.slice(0, 20).map(r => ({ name: r.name, s: r.s, me: r.uid === uid })) };
     if (mine >= 0) { out.counts = {}; dailySeven(n).forEach((id, i) => { const c = out.counts[id] = {}; all.forEach(r => { const l = r.k[i]; c[l] = (c[l] || 0) + 1; }); }); } // answers are only shown to people who have played
     return out;
   }
@@ -39,6 +39,7 @@ export class Dive extends DurableObject {
     if (u.pathname === '/live') return this.live(req, u);
     if (at === 'GET /api/stream') return this.stream(u);
     if (at === 'GET /api/hello') return json(200, { ok: 1, app: 'pdc-dive', day: today(), online: [...this.peers.values()].filter(p => p.ws).length });
+    if (at === 'GET /api/avg') { if (!this.avgs || Date.now() - this.avgs.at > 60000) this.avgs = { at: Date.now(), l: [...this.sql.exec('SELECT n, COUNT(*) AS c, AVG(s) AS a FROM scores WHERE n > ? GROUP BY n', today() - 60)].map(r => [r.n, r.c, Math.round(r.a)]) }; return json(200, this.avgs.l); }
     if (at === 'GET /api/rooms') return json(200, this.openRooms());
     if (at === 'GET /api/day') { const n = Math.floor(+u.searchParams.get('n')); return n >= 1 && n <= today() + 1 ? json(200, this.dayInfo(n, u.searchParams.get('uid') || '')) : json(400, { error: 'no such dive' }); }
     if (at === 'POST /api/score') { if (+req.headers.get('Content-Length') > 4000) return json(413, { error: 'too large' }); const b = await req.text(); if (b.length > 4000) return json(413, { error: 'too large' }); let o; try { o = JSON.parse(b); } catch (e) { } if (!o || typeof o !== 'object') return json(400, { error: 'not JSON' }); const [c, r] = this.addScore(o); return json(c, c === 200 ? r : { error: r }); }
