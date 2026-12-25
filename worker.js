@@ -35,8 +35,9 @@ export class Dive extends DurableObject {
   /* ---------- requests ---------- */
   busy(req) { const now = Date.now(), ip = req.headers.get('CF-Connecting-IP') || ''; if (now - this.hitsAt > 60000) { this.hits.clear(); this.hitsAt = now; } const c = (this.hits.get(ip) || 0) + 1; this.hits.set(ip, c); return c > 600; }
   async fetch(req) {
-    const u = new URL(req.url), at = req.method + ' ' + u.pathname; if (this.busy(req)) return json(429, { error: 'too many requests, wait a minute' });
+    const u = new URL(req.url), at = req.method + ' ' + u.pathname; if (at === 'POST /api/send') return this.inbox(req, u); if (this.busy(req)) return json(429, { error: 'too many requests, wait a minute' });
     if (u.pathname === '/live') return this.live(req, u);
+    if (at === 'GET /api/stream') return this.stream(u);
     if (at === 'GET /api/hello') return json(200, { ok: 1, app: 'pdc-dive', day: today(), online: [...this.peers.values()].filter(p => p.ws).length });
     if (at === 'GET /api/rooms') return json(200, this.openRooms());
     if (at === 'GET /api/day') { const n = Math.floor(+u.searchParams.get('n')); return n >= 1 && n <= today() + 1 ? json(200, this.dayInfo(n, u.searchParams.get('uid') || '')) : json(400, { error: 'no such dive' }); }
@@ -52,16 +53,32 @@ export class Dive extends DurableObject {
   lost(p, ws) { if (p.ws !== ws) return; p.ws = null; p.gone = setTimeout(() => { if (this.peers.get(p.id) === p) { this.peers.delete(p.id); this.touch(p.ch); } }, GRACE); }
   /* heartbeats, like a DataNode: a ping every 10 seconds, and 25 seconds of silence means dead */
   beat() { this.beatT ??= setInterval(() => { if (!this.peers.size) { clearInterval(this.beatT); this.beatT = null; return; } for (const p of this.peers.values()) if (p.ws) { const ws = p.ws; if (Date.now() - p.alive > 25000) { this.lost(p, ws); try { ws.close(1001, 'silent'); } catch (e) { } } else send(ws, '{"k":"ping"}'); } }, 10000); }
-  live(req, u) {
-    const id = u.searchParams.get('id') || '', secret = u.searchParams.get('key') || ''; if (req.headers.get('Upgrade') !== 'websocket' || !/^[a-z0-9]{12,24}$/.test(id) || !/^[a-z0-9]{16,40}$/.test(secret)) return json(400, { error: 'bad request' });
+  /* A page joins with a WebSocket, or, on networks that block those, with a long response (/api/stream) plus small posts (/api/send). */
+  seat(u) {
+    const id = u.searchParams.get('id') || '', secret = u.searchParams.get('key') || ''; if (!/^[a-z0-9]{12,24}$/.test(id) || !/^[a-z0-9]{16,40}$/.test(secret)) return json(400, { error: 'bad request' });
     let p = this.peers.get(id); if (p && p.secret !== secret) return json(403, { error: 'forbidden' }); if (!p && this.peers.size >= MAXP) return json(503, { error: 'the server is full' });
-    const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); if (p) { clearTimeout(p.gone); const old = p.ws; p.ws = ws; try { old && old.close(1000, 'replaced'); } catch (e) { } } else { p = { id, secret, ws, state: {}, ch: '' }; this.peers.set(id, p); }
-    p.alive = Date.now(); send(ws, JSON.stringify({ k: 'hi', peer: id })); this.touch(p.ch); this.beat(); let tokens = 80, at = Date.now();
-    ws.addEventListener('message', e => {
-      const now = p.alive = Date.now(); tokens = Math.min(80, tokens + (now - at) * .05); at = now; if (tokens < 1 || p.ws !== ws) return; tokens--; if (typeof e.data !== 'string' || e.data.length > 8192) return ws.close(1009, 'too large'); let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (!m || typeof m !== 'object') return;
-      if (m.k === 'state' && m.s && typeof m.s === 'object' && !Array.isArray(m.s)) this.setState(p, m.s); else if (m.k === 'emit' && /^[a-z][a-z0-9_.-]{0,47}$/.test(m.t)) { const msg = JSON.stringify({ k: 'msg', topic: m.t, data: m.d, peer: id }); (p.ch ? this.members(p.ch) : [p]).forEach(q => q.ws && send(q.ws, msg)); }
-    });
+    if (!p) this.peers.set(id, p = { id, secret, ws: null, state: {}, ch: '', tokens: 80, at: Date.now() }); return p;
+  }
+  attach(p, ws) { clearTimeout(p.gone); const old = p.ws; p.ws = ws; try { old && old.close(1000, 'replaced'); } catch (e) { } p.alive = Date.now(); send(ws, JSON.stringify({ k: 'hi', peer: p.id })); this.touch(p.ch); this.beat(); }
+  take(p, m) {
+    const now = p.alive = Date.now(); p.tokens = Math.min(80, p.tokens + (now - p.at) * .05); p.at = now; if (p.tokens < 1 || !m || typeof m !== 'object') return; p.tokens--;
+    if (m.k === 'state' && m.s && typeof m.s === 'object' && !Array.isArray(m.s)) this.setState(p, m.s); else if (m.k === 'emit' && /^[a-z][a-z0-9_.-]{0,47}$/.test(m.t)) { const msg = JSON.stringify({ k: 'msg', topic: m.t, data: m.d, peer: p.id }); (p.ch ? this.members(p.ch) : [p]).forEach(q => q.ws && send(q.ws, msg)); }
+  }
+  live(req, u) {
+    if (req.headers.get('Upgrade') !== 'websocket') return json(400, { error: 'bad request' }); const p = this.seat(u); if (p instanceof Response) return p;
+    const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); this.attach(p, ws);
+    ws.addEventListener('message', e => { if (p.ws !== ws) return; if (typeof e.data !== 'string' || e.data.length > 8192) return ws.close(1009, 'too large'); let m; try { m = JSON.parse(e.data); } catch (x) { return; } this.take(p, m); });
     ws.addEventListener('close', () => { this.lost(p, ws); try { ws.close(); } catch (e) { } }); ws.addEventListener('error', () => this.lost(p, ws));
     return new Response(null, { status: 101, webSocket: client });
+  }
+  stream(u) {
+    const p = this.seat(u); if (p instanceof Response) return p; const enc = new TextEncoder(); let c;
+    const ws = { send: t => { if (c.desiredSize < -500) return ws.close(); c.enqueue(enc.encode(t + '\n')); }, close: () => { this.lost(p, ws); try { c.close(); } catch (e) { } } };
+    const body = new ReadableStream({ start: x => { c = x; }, cancel: () => this.lost(p, ws) }); ws.send(' '.repeat(2048)); this.attach(p, ws); // the spaces push the first line through proxies that wait for data
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  async inbox(req, u) {
+    const p = this.peers.get(u.searchParams.get('id')); if (!p || !p.ws || p.secret !== u.searchParams.get('key')) return json(410, { error: 'join again' });
+    const t = await req.text(); if (t.length > 32768) return json(413, { error: 'too large' }); let l; try { l = JSON.parse(t); } catch (e) { } if (!Array.isArray(l)) return json(400, { error: 'not JSON' }); l.slice(0, 40).forEach(m => this.take(p, m)); return new Response(null, { status: 204 });
   }
 }
