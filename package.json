@@ -1,0 +1,13 @@
+{
+  "name": "pdc-dive",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "build": "node build.js", "start": "node server.js" },
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.0.0",
+    "@fontsource/jersey-20": "^5.0.0",
+    "@fontsource/jetbrains-mono": "^5.0.0"
+  }
+}
