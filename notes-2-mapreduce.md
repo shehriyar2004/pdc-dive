@@ -411,9 +411,70 @@ This is a real exam-style question in the slides (it is marked Q8). Practise wri
 
 (a) gives /a: **40** and /b: **5**. (b) gives h1: **"3 URLs. List: /a,/b,/a"** and h2: **"1 URLs. List: /a"**. (c) gives **2 hosts**.
 
-The correct code is here. Use the tabs:
+**(a) Data for each URL**
 
-@lab weblog
+```
+Map(const MapInput& input) {
+  const string& line = input.value();
+  string url  = get_key(line, "REQ_URL");
+  string size = get_value(line, "DATA_SENT");
+  Emit(url, size);
+}
+Reduce(ReduceInput* input) {
+  int64 total = 0;
+  while (!input->done()) {
+    total += StringToInt(input->value());
+    input->NextValue();
+  }
+  Emit(IntToString(total));   // the key is the URL
+}
+```
+
+**(b) Count and list of URLs for each host**
+
+```
+Map(const MapInput& input) {
+  const string& line = input.value();
+  string host = get_key(line, "HOST");
+  string url  = get_value(line, "REQ_URL");
+  Emit(host, url);
+}
+Reduce(ReduceInput* input) {
+  string list = "";
+  int64 count = 0;
+  while (!input->done()) {
+    count++;
+    if (count > 1) list += ",";
+    list += input->value();
+    input->NextValue();
+  }
+  // after the loop, not inside it
+  Emit(IntToString(count) + " URLs. List: " + list);
+}
+```
+
+**(c) Number of hosts**
+
+```
+Map(const MapInput& input) {
+  const string& line = input.value();
+  string host = get_key(line, "HOST");
+  if (check_valid_host(host))
+    Emit("HOST", host);   // the same key for all
+}
+Reduce(ReduceInput* input) {
+  set<string> hosts;      // keeps each name only once
+  while (!input->done()) {
+    hosts.insert(input->value());
+    input->NextValue();
+  }
+  Emit("This cluster consists of " +
+       IntToString(hosts.size()) + " hosts");
+}
+// in main(): out->set_num_tasks(1);
+```
+
+For very big data, one reducer may be too slow for (c). Then use two jobs. The first has key = hostname and removes repeats. The second counts the names.
 
 **What the slide code looks like.** The solution for (a) is on slide 14, (b) is on slide 15 and (c) is on slide 16. The slides use two helper functions, `get_key(str, "REQ_URL")` and `get_value(str, "DATA_SENT")`, to take one field out of a line.
 
