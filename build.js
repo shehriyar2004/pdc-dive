@@ -33,6 +33,7 @@ swap("const mx = Math.max(1, ...x.hist), low", "dayIn(x); const mx = Math.max(1,
 swap("applySet(); heroText(); setInterval(", read('game-plus.js') + "\napplySet(); heroText(); setInterval(");
 page['index.html'] = page['index.html'].replace(/<link rel="stylesheet" href="https:\/\/fonts[^>]*>\n/, '').replace(/<meta name="claude:search"[^>]*>\n/, '<meta name="description" content="PDC notes and a rare-answer game: HDFS, MapReduce, GPU and CUDA.">\n').replace(/\s*<claude-share[^>]*><\/claude-share>/, '').replace('<script src="game.js">', '<script src="online.js"></script>\n<script src="game.js">');
 require('./full-notes.js')(page, PUB);
+require('./diagrams.js')(PUB);
 for (const f of WANT) fs.writeFileSync(path.join(PUB, f), page[f]);
 fs.copyFileSync(path.join(__dirname, 'online.js'), path.join(PUB, 'online.js'));
 fs.writeFileSync(path.join(PUB, '_headers'), "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'\n");
