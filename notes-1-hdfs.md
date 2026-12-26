@@ -1,6 +1,6 @@
 # HDFS | The Hadoop Distributed File System. Weeks 12 and 13. | dumbo | 1
 
-## h-what | What HDFS is and why it exists | H1-4
+## h-what | What HDFS is and why it exists | H1-4,26
 
 HDFS is short for **Hadoop Distributed File System**. It is the file system part of Hadoop. A normal file system keeps files on one computer. HDFS keeps files on hundreds or thousands of computers and makes them look like one big disk.
 
