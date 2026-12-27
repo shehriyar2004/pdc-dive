@@ -1,4 +1,6 @@
 /* the full notes page */
+/* the moving boxes must not stick here, or they slide over the Mark as done button */
+.f-page .f-sec>.lab{position:relative;top:auto}
 .f-page{background:var(--ink0)}
 .f-grid{display:grid;grid-template-columns:300px minmax(0,1fr);padding-top:56px}
 .f-open{display:none}
