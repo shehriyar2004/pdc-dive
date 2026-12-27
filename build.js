@@ -37,6 +37,7 @@ const dats = fs.readdirSync(__dirname).filter(f => /^slide-pictures.*\.dat$/.tes
 if (dats[0] && dats[0] !== 'slide-pictures.dat') fs.copyFileSync(path.join(__dirname, dats[0]), path.join(__dirname, 'slide-pictures.dat'));
 require('./diagrams.js')(PUB);
 require('./slides.js')(PUB);
+fs.appendFileSync(path.join(PUB, 'full.js'), read('ink.js'));
 for (const f of WANT) fs.writeFileSync(path.join(PUB, f), page[f]);
 fs.copyFileSync(path.join(__dirname, 'online.js'), path.join(PUB, 'online.js'));
 fs.writeFileSync(path.join(PUB, '_headers'), "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'\n");
